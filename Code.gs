@@ -52,20 +52,29 @@ function readAll() {
 
   var sh = ss.getSheetByName('รายการใช้จ่าย');
   if (sh && sh.getLastRow() > 1) {
-    var legacy = String(sh.getRange(1, 1).getValue()) !== 'id';
-    var rows = sh.getRange(2, 1, sh.getLastRow() - 1, legacy ? 6 : 9).getValues();
+    var width = sh.getLastColumn();
+    var head = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+    var legacy = head[0] !== 'id';
+    var rows = sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues();
+    // อ่านตามชื่อหัวคอลัมน์ เพื่อให้เพิ่ม/สลับคอลัมน์ได้โดยข้อมูลเดิมไม่พัง
+    function col(name) { return head.indexOf(name); }
+    var iId = col('id'), iDate = col('วันที่'), iType = col('ประเภท'), iCat = col('หมวดหมู่'),
+        iSub = col('หมวดย่อย'), iNote = col('บันทึก'), iRemark = col('หมายเหตุ'),
+        iAmt = col('จำนวนเงิน (บาท)'), iUp = col('อัปเดต'), iDel = col('ลบ');
+    function val(r, i) { return i >= 0 ? r[i] : ''; }
     rows.forEach(function (r, i) {
       if (legacy) {
         if (!r[0] && !r[5]) return;
         entries.push({ id: 'lg' + i, date: fmtDate(r[0], tz), type: String(r[1] || '').trim(),
           category: String(r[2] || '').trim(), sub: String(r[3] || '').trim(),
-          note: String(r[4] || ''), amount: Number(r[5]) || 0, up: 0, del: false });
+          note: String(r[4] || ''), remark: '', amount: Number(r[5]) || 0, up: 0, del: false });
       } else {
-        if (!r[0]) return;
-        entries.push({ id: String(r[0]), date: fmtDate(r[1], tz), type: String(r[2] || '').trim(),
-          category: String(r[3] || '').trim(), sub: String(r[4] || '').trim(),
-          note: String(r[5] || ''), amount: Number(r[6]) || 0,
-          up: Number(r[7]) || 0, del: String(r[8]) === '1' });
+        if (!r[iId]) return;
+        entries.push({ id: String(r[iId]), date: fmtDate(val(r, iDate), tz),
+          type: String(val(r, iType) || '').trim(), category: String(val(r, iCat) || '').trim(),
+          sub: String(val(r, iSub) || '').trim(), note: String(val(r, iNote) || ''),
+          remark: String(val(r, iRemark) || ''), amount: Number(val(r, iAmt)) || 0,
+          up: Number(val(r, iUp)) || 0, del: String(val(r, iDel)) === '1' });
       }
     });
   }
@@ -136,7 +145,8 @@ function mergeAll(data) {
     return { id: String(c.id || ''), date: String(c.date || ''),
       type: c.type === 'income' ? 'รายรับ' : (c.type === 'expense' ? 'รายจ่าย' : String(c.type || '')),
       category: String(c.category || ''), sub: c.sub ? String(c.sub) : '',
-      note: c.note ? String(c.note) : '', amount: Number(c.amount) || 0,
+      note: c.note ? String(c.note) : '', remark: c.remark ? String(c.remark) : '',
+      amount: Number(c.amount) || 0,
       up: Number(c.up) || 0, del: c.del ? true : false };
   });
 
@@ -147,7 +157,7 @@ function mergeAll(data) {
   });
 
   entries = dedupe(entries, function (x) {
-    return [x.date, x.type, x.category, x.sub, x.note, x.amount].join('|');
+    return [x.date, x.type, x.category, x.sub, x.note, x.remark, x.amount].join('|');
   });
   budgets = dedupe(budgets, function (x) {
     return [x.start, x.end, x.amount].join('|');
@@ -164,11 +174,11 @@ function writeAll(m) {
 
   var sh = ss.getSheetByName('รายการใช้จ่าย') || ss.insertSheet('รายการใช้จ่าย');
   sh.clearContents();
-  var rows = [['id', 'วันที่', 'ประเภท', 'หมวดหมู่', 'หมวดย่อย', 'บันทึก', 'จำนวนเงิน (บาท)', 'อัปเดต', 'ลบ']];
+  var rows = [['id', 'วันที่', 'ประเภท', 'หมวดหมู่', 'หมวดย่อย', 'บันทึก', 'หมายเหตุ', 'จำนวนเงิน (บาท)', 'อัปเดต', 'ลบ']];
   m.entries.forEach(function (x) {
-    rows.push([x.id, x.date, x.type, x.category, x.sub, x.note, x.amount, x.up, x.del ? 1 : 0]);
+    rows.push([x.id, x.date, x.type, x.category, x.sub, x.note, x.remark || '', x.amount, x.up, x.del ? 1 : 0]);
   });
-  sh.getRange(1, 1, rows.length, 9).setValues(rows);
+  sh.getRange(1, 1, rows.length, 10).setValues(rows);
 
   var bs = ss.getSheetByName('งบใช้จ่าย') || ss.insertSheet('งบใช้จ่าย');
   bs.clearContents();

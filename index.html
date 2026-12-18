@@ -141,7 +141,7 @@ h2{font-size:14px;font-weight:700;margin-bottom:12px}
   font:inherit;font-size:13.5px;background:var(--bg);outline:none;color:var(--ink)
 }
 .frow input:focus{box-shadow:0 0 0 2px var(--primary)}
-.frow input[type=date]{flex:1}
+.frow input[type=date]{flex:0 0 45%}
 .namerow{margin-top:4px}
 .namerow .lbl{font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:5px}
 .namerow input{
@@ -188,6 +188,7 @@ h2{font-size:14px;font-weight:700;margin-bottom:12px}
 .entry .mid{flex:1;min-width:0}
 .entry .mid .c{font-weight:700;font-size:13.5px}
 .entry .mid .n{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry .mid .rm{font-size:11.5px;color:var(--primary);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .entry .amt{font-weight:700;font-size:14.5px;white-space:nowrap}
 .amt.in{color:var(--pos)} .amt.ex{color:var(--neg)}
 .empty{text-align:center;color:var(--muted);padding:26px 10px;font-size:13.5px}
@@ -356,6 +357,7 @@ section{display:none} section.on{display:block}
       </div>
       <div class="frow">
         <input id="date" type="date">
+        <input id="remark" type="text" maxlength="80" placeholder="หมายเหตุ (ถ้ามี)">
       </div>
       <button class="savebtn" id="savebtn" onclick="saveEntry()">บันทึกรายการ</button>
       <button class="cancelbtn" id="cancelbtn" onclick="cancelEdit()">ยกเลิกการแก้ไข</button>
@@ -1016,21 +1018,22 @@ async function saveEntry(){
   }
   const date = document.getElementById('date').value || todayStr();
   const note = document.getElementById('note').value.trim();
+  const remark = document.getElementById('remark').value.trim();
   const cat = CATS[curType][curCat];
   const category = cat.n;
   const sub = curSub || null;
 
   if (editingId !== null){
     const en = entries.find(e=>e.id===editingId);
-    if (en){ Object.assign(en,{type:curType,amount,category,sub,note,date,up:Date.now()}); }
+    if (en){ Object.assign(en,{type:curType,amount,category,sub,note,remark,date,up:Date.now()}); }
     editingId = null;
   } else {
     entries.push({ id: Date.now()+''+Math.floor(Math.random()*1000),
-      type: curType, amount, category, sub, note, date, ts: Date.now(), up: Date.now() });
+      type: curType, amount, category, sub, note, remark, date, ts: Date.now(), up: Date.now() });
   }
   await store.save(entries);
   syncSheets();
-  amtEl.value=''; document.getElementById('note').value='';
+  amtEl.value=''; document.getElementById('note').value=''; document.getElementById('remark').value='';
   document.getElementById('date').value = todayStr();
   document.getElementById('savebtn').textContent='บันทึกรายการ';
   document.getElementById('cancelbtn').style.display='none';
@@ -1041,6 +1044,7 @@ function cancelEdit(){
   editingId = null;
   document.getElementById('amount').value='';
   document.getElementById('note').value='';
+  document.getElementById('remark').value='';
   document.getElementById('date').value = todayStr();
   curSub = null; manualCat = false; setGuess(''); renderCats();
   document.getElementById('savebtn').textContent='บันทึกรายการ';
@@ -1055,6 +1059,7 @@ function entryHTML(en){
     <div class="mid">
       <div class="c">${esc(d.label)}</div>
       ${en.note ? `<div class="n">${esc(en.note)}</div>` : ''}
+      ${en.remark ? `<div class="rm">📝 ${esc(en.remark)}</div>` : ''}
     </div>
     <div class="amt ${en.type==='income'?'in':'ex'}">${en.type==='income'?'+':'−'}${fmt(en.amount)}</div>
   </div>`;
@@ -1226,7 +1231,8 @@ function openModal(id){
     (en.type==='income'?'รายรับ +':'รายจ่าย −') + fmt(en.amount) + ' บาท';
   document.getElementById('modal-title').style.color = en.type==='income' ? 'var(--pos)' : 'var(--neg)';
   document.getElementById('modal-desc').textContent =
-    en.category + (en.sub?' · '+en.sub:'') + (en.note?' · '+en.note:'') + ' · ' + thDate(en.date);
+    en.category + (en.sub?' · '+en.sub:'') + (en.note?' · '+en.note:'') + ' · ' + thDate(en.date) +
+    (en.remark?'\nหมายเหตุ: '+en.remark:'');
   document.getElementById('modal-bg').classList.add('on');
 }
 function closeModal(){ modalId=null; document.getElementById('modal-bg').classList.remove('on'); }
@@ -1241,6 +1247,7 @@ function editEntry(){
   manualCat = true;
   document.getElementById('amount').value = en.amount;
   document.getElementById('note').value = en.note||'';
+  document.getElementById('remark').value = en.remark||'';
   renderCats();
   document.getElementById('date').value = en.date;
   document.getElementById('savebtn').textContent = 'บันทึกการแก้ไข';
@@ -1260,11 +1267,11 @@ async function deleteEntry(){
 /* ================= CSV ================= */
 function exportCSV(){
   if(!entries.length){ alert('ยังไม่มีข้อมูลให้ส่งออก'); return; }
-  const rows = [['วันที่','ประเภท','หมวดหมู่','หมวดย่อย','บันทึก','จำนวนเงิน (บาท)']];
+  const rows = [['วันที่','ประเภท','หมวดหมู่','หมวดย่อย','บันทึก','หมายเหตุ','จำนวนเงิน (บาท)']];
   const sorted = [...live()].sort((a,b)=> a.date===b.date ? a.ts-b.ts : (a.date<b.date?-1:1));
   for(const e of sorted){
     rows.push([e.date, e.type==='income'?'รายรับ':'รายจ่าย', e.category, e.sub||'',
-      (e.note||'').replace(/"/g,'""'), e.amount]);
+      (e.note||'').replace(/"/g,'""'), (e.remark||'').replace(/"/g,'""'), e.amount]);
   }
   const csv = '\uFEFF' + rows.map(r=>r.map(v=>`"${v}"`).join(',')).join('\r\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
@@ -1316,6 +1323,7 @@ function applyServerState(out, replace){
     category: String(r.category||'อื่น ๆ'),
     sub: r.sub ? String(r.sub) : null,
     note: r.note ? String(r.note) : '',
+    remark: r.remark ? String(r.remark) : '',
     date: normDate(r.date),
     ts: parseInt(r.up)||0,
     up: parseInt(r.up)||0,
@@ -1640,7 +1648,7 @@ async function saveScan(){
   for (const it of use){
     entries.push({ id: Date.now()+''+Math.floor(Math.random()*100000),
       type:'expense', amount: it.amount, category: it.category, sub: it.sub||null,
-      note: it.name, date: date, ts: Date.now(), up: Date.now() });
+      note: it.name, remark: '', date: date, ts: Date.now(), up: Date.now() });
   }
   await store.save(entries);
   syncSheets();
